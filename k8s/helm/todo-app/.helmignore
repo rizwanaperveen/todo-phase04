@@ -1,0 +1,69 @@
+# Helm ignore patterns
+# Ignore files that should not be included in the Helm chart package
+
+# Version control
+.git/
+.gitignore
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Documentation and notes
+*.md
+!Chart.yaml
+!values.yaml
+!templates/*.yaml
+!templates/*.tpl
+
+# Scripts and tools
+scripts/
+*.sh
+
+# Temporary files
+*.tmp
+*.bak
+*.backup
+tmp/
+temp/
+
+# Test files
+test/
+tests/
+*_test.yaml
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+.travis.yml
+Jenkinsfile
+
+# Local development
+.env
+.env.*
+*.local
+
+# Secrets (should never be in chart)
+*.secret
+*.secret.yaml
+secrets/
+*.key
+*.crt
+*.pem
+
+# Build artifacts
+dist/
+build/
+*.tar.gz
+*.tgz
+
+# Dependencies
+node_modules/
+vendor/
+
+# OS files
+Thumbs.db

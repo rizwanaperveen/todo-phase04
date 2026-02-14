@@ -1,0 +1,264 @@
+openapi: 3.0.3
+info:
+  title: Todo AI Chatbot API
+  description: |
+    Chat API for the Todo AI Chatbot feature. Allows users to manage tasks through natural language conversation.
+
+    The chatbot uses MCP (Model Context Protocol) tools for all task operations and Cohere API for natural language understanding.
+
+    **Key Features**:
+    - Natural language task management (add, list, update, complete, delete)
+    - Stateless backend with database-persisted conversations
+    - User isolation and authentication
+    - Friendly conversational responses
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: https://api.example.com
+    description: Production server
+
+tags:
+  - name: chat
+    description: Chat endpoint for conversational task management
+
+paths:
+  /api/{user_id}/chat:
+    post:
+      tags:
+        - chat
+      summary: Send a chat message
+      description: |
+        Send a user message to the AI chatbot and receive a response. The chatbot will interpret the user's intent and invoke appropriate MCP tools to manage tasks.
+
+        **Conversation Flow**:
+        1. Client sends user message (optionally with conversation_id)
+        2. Server loads conversation history from database
+        3. Server invokes Cohere agent with MCP tools
+        4. Agent interprets intent and calls appropriate tools
+        5. Server saves messages to database
+        6. Server returns assistant response with tool call details
+
+        **Stateless Design**:
+        - No server-side session storage
+        - All conversation state persisted in database
+        - conversation_id used to retrieve history
+      operationId: sendChatMessage
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: Authenticated user identifier
+          schema:
+            type: string
+            example: "user_123"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+            examples:
+              newConversation:
+                summary: Start new conversation
+                value:
+                  message: "Add buy groceries to my todo list"
+              existingConversation:
+                summary: Continue existing conversation
+                value:
+                  conversation_id: "550e8400-e29b-41d4-a716-446655440000"
+                  message: "Show my tasks"
+      responses:
+        '200':
+          description: Successful response with assistant message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatResponse'
+              examples:
+                taskAdded:
+                  summary: Task successfully added
+                  value:
+                    conversation_id: "550e8400-e29b-41d4-a716-446655440000"
+                    response: "✓ Added task: buy groceries"
+                    tool_calls:
+                      - tool_name: "add_task"
+                        parameters:
+                          title: "buy groceries"
+                          user_id: "user_123"
+                        result:
+                          success: true
+                          task:
+                            id: 42
+                            title: "buy groceries"
+                            completed: false
+                tasksList:
+                  summary: Tasks listed
+                  value:
+                    conversation_id: "550e8400-e29b-41d4-a716-446655440000"
+                    response: "Here are your tasks:\n1. Buy groceries\n2. Call mom\n3. Team meeting"
+                    tool_calls:
+                      - tool_name: "list_tasks"
+                        parameters:
+                          user_id: "user_123"
+                        result:
+                          success: true
+                          tasks:
+                            - id: 42
+                              title: "Buy groceries"
+                              completed: false
+                            - id: 43
+                              title: "Call mom"
+                              completed: false
+                            - id: 44
+                              title: "Team meeting"
+                              completed: false
+        '400':
+          description: Bad request (invalid input)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Invalid request"
+                message: "Message field is required"
+        '401':
+          description: Unauthorized (invalid or missing authentication)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Unauthorized"
+                message: "Invalid or missing authentication token"
+        '404':
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Not found"
+                message: "Conversation not found"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Internal server error"
+                message: "An unexpected error occurred. Please try again."
+      security:
+        - bearerAuth: []
+
+components:
+  schemas:
+    ChatRequest:
+      type: object
+      required:
+        - message
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+          description: |
+            Optional conversation ID to continue an existing conversation.
+            If not provided, a new conversation will be created.
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        message:
+          type: string
+          minLength: 1
+          maxLength: 10000
+          description: User's message to the chatbot
+          example: "Add buy groceries to my todo list"
+
+    ChatResponse:
+      type: object
+      required:
+        - conversation_id
+        - response
+        - tool_calls
+      properties:
+        conversation_id:
+          type: string
+          format: uuid
+          description: Conversation ID (new or existing)
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        response:
+          type: string
+          description: Assistant's response message
+          example: "✓ Added task: buy groceries"
+        tool_calls:
+          type: array
+          description: List of MCP tools invoked during this turn
+          items:
+            $ref: '#/components/schemas/ToolCall'
+
+    ToolCall:
+      type: object
+      required:
+        - tool_name
+        - parameters
+        - result
+      properties:
+        tool_name:
+          type: string
+          enum:
+            - add_task
+            - list_tasks
+            - update_task
+            - complete_task
+            - delete_task
+          description: Name of the MCP tool invoked
+          example: "add_task"
+        parameters:
+          type: object
+          description: Parameters passed to the tool
+          additionalProperties: true
+          example:
+            title: "buy groceries"
+            user_id: "user_123"
+        result:
+          type: object
+          description: Result returned by the tool
+          required:
+            - success
+          properties:
+            success:
+              type: boolean
+              description: Whether the tool invocation succeeded
+              example: true
+            error:
+              type: string
+              description: Error message if success is false
+              example: "Task not found"
+          additionalProperties: true
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Error type
+          example: "Bad request"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Message field is required"
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT token obtained from the authentication system.
+        Include in Authorization header: `Authorization: Bearer <token>`
